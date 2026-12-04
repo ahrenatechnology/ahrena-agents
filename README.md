@@ -265,20 +265,25 @@ docker run --rm \
 ```
 
 ```yaml
-# GitHub Action: a base do PR num diretório à parte, e o caminho absoluto dele
+# GitHub Action: o head na raiz (com o histórico), a base do PR numa subpasta
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0 # precisa de base e head para o diff
 - uses: actions/checkout@v4
   with:
     ref: ${{ github.event.pull_request.base.sha }}
-    path: base
-- uses: actions/checkout@v4
-  with:
-    ref: ${{ github.event.pull_request.head.sha }}
-    path: head
+    path: .argos-base
 - uses: ahrenatechnology/ahrena-agents@v1
   with:
     claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-    skill-packs: ${{ github.workspace }}/base/lentes
+    # <pasta-das-lentes>: onde as lentes ficam no repositório (as subpastas com SKILL.md)
+    skill-packs: /github/workspace/.argos-base/<pasta-das-lentes>
 ```
+
+A action roda em Docker: dentro do contêiner o workspace é `/github/workspace`, então
+`${{ github.workspace }}` (o caminho do runner) não existe lá. Por isso o caminho é
+absoluto a partir de `/github/workspace`. O head fica na raiz, como no exemplo da
+action acima, e a base numa subpasta; as lentes vêm da base, que o PR não altera.
 
 ### Provider do Decisor: Cloudflare ou Bedrock
 
