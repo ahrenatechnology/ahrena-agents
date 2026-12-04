@@ -173,6 +173,7 @@ variável de ambiente → default. Na GitHub Action, cada um é um `input`.
 | `--checks` | `ARGOS_CHECKS_FILE` | `checks-file` | — | arquivo JSON com o resultado das **checagens determinísticas** (um array de `{name, conclusion}`, ou o `toJSON(needs)` de um workflow). Dado, vence a leitura pela API |
 | `--checks-wait` | `ARGOS_CHECKS_WAIT` | `checks-wait` | `900` no Actions, `0` fora | segundos que o Argos **espera as outras checagens** do commit terminarem antes de revisar |
 | `--checks-exclude` | `ARGOS_CHECKS_EXCLUDE` | `checks-exclude` | — | regex dos nomes de checagens a ignorar (as da própria execução do Argos já saem sozinhas) |
+| `--skill-packs` | `ARGOS_SKILL_PACKS` | `skill-packs` | — | **lentes extras** (pastas de skills, separadas por vírgula ou quebra de linha) que rodam além das do router. Falha fechada. Só de fonte confiável: ver [Lentes extras](#lentes-extras-skill-packs) |
 
 Os dois limiares de probabilidade são **presos em [0,1]**; valor vazio ou
 inválido cai no default. Eles mudam só o que o Decisor informa no parecer: o
@@ -203,6 +204,80 @@ ahrena-review --pr <n> [--changed <base>...<head>]
   [--model <id>] [--decisor-provider cloudflare|bedrock]
   [--clef-model <id>] [--bedrock-model <id>]
   [--auto-merge-min <0–1>] [--regression-max <0–1>]
+  [--skill-packs <caminho>[,<caminho>…]]
+```
+
+### Lentes extras (skill packs)
+
+O router escolhe as lentes pelo que mudou. Quem chama o Argos pode somar lentes
+próprias (uma regra de processo, um padrão do time) com `--skill-packs`: elas rodam
+**todas**, sobre as selecionadas, e não passam pelo router.
+
+**O contrato.** Cada entrada é um caminho para:
+
+- uma **skill**: uma pasta com `SKILL.md`; ou
+- uma **pasta de skills**: as subpastas diretas que têm `SKILL.md` são as skills.
+
+O `SKILL.md` começa com frontmatter YAML com `name` e `description`:
+
+```
+minha-pasta/
+  reviewing-protected-files/
+    SKILL.md        # ---\nname: reviewing-protected-files\ndescription: ...\n---\n corpo
+    references/...  # opcional; vai junto na cópia
+```
+
+O Argos copia as skills (sem seguir link) para um plugin local temporário,
+`argos-skill-packs`, e cada lente aparece como `argos-skill-packs:<name>`. Os achados
+dela entram na lista com o `rule` igual a esse nome, e um achado bloqueante de uma
+lente extra é bloqueante: o verdict acompanha. O Erodos não recebe as lentes extras.
+
+**Falha fechada.** Uma entrada inválida para a execução com `skill-packs: <motivo>` no
+stderr e saída 1, antes de qualquer chamada ao modelo. Nunca degrada para `comment`.
+O motivo nomeia a entrada. Os casos:
+
+- a entrada não existe, ou não é um diretório;
+- nenhuma skill encontrada;
+- `SKILL.md` sem frontmatter com `name` e `description`;
+- qualquer **link simbólico** dentro de uma skill (ou a entrada, ou uma subpasta da
+  pasta de skills, sendo um link): nada é seguido, nem um link para `/proc`;
+- dois skills com o mesmo `name`, entre todas as entradas;
+- `name` fora de `^[a-z0-9][a-z0-9-]*$`.
+
+**Segurança: use só skills de uma fonte confiável.** Passe skills lidas da **base do
+PR** (a branch de destino), nunca do checkout do head. Uma lente é o que julga o PR:
+se ela vem do head, o PR pode reescrever a lente que o julga e se aprovar. Caminho
+relativo resolve contra o checkout revisado (`--repo-path`, que é o head), então no CI
+use caminhos **absolutos** de uma cópia da base (por exemplo, um `git worktree` ou um
+`actions/checkout` da base num diretório à parte).
+
+```bash
+# CLI
+ahrena-review --pr 12 --changed "origin/main...HEAD" --skill-packs /srv/lentes/base
+
+# Docker: monte as lentes somente leitura e passe o caminho absoluto dentro do contêiner
+docker run --rm \
+  -e CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
+  -v "$PWD:/repo" -w /repo \
+  -v "/caminho/da/base/lentes:/lentes:ro" \
+  ghcr.io/ahrenatechnology/ahrena-agents:v1 \
+  --pr 12 --changed "origin/main...HEAD" --skill-packs /lentes
+```
+
+```yaml
+# GitHub Action: a base do PR num diretório à parte, e o caminho absoluto dele
+- uses: actions/checkout@v4
+  with:
+    ref: ${{ github.event.pull_request.base.sha }}
+    path: base
+- uses: actions/checkout@v4
+  with:
+    ref: ${{ github.event.pull_request.head.sha }}
+    path: head
+- uses: ahrenatechnology/ahrena-agents@v1
+  with:
+    claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    skill-packs: ${{ github.workspace }}/base/lentes
 ```
 
 ### Provider do Decisor: Cloudflare ou Bedrock
