@@ -65,13 +65,18 @@ export function agentEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return out;
 }
 
+/** Os plugins do framework, mais os que quem chamou entregou (as lentes extras vêm por último). */
+export function agentPlugins(extra: string[] = []): string[] {
+  return [...PLUGINS, ...extra];
+}
+
 /**
  * Invoca o agente orquestrador `argos` do ahrena-framework (plugin
  * `code-review`), que conduz a review: roteia, roda as lenses, funde num
  * verdict. Carrega todos os plugins das lenses. Mesmo prompt/skills do dev —
  * zero cópia.
  */
-export async function runArgos(opts: { cwd: string; prompt: string; model?: string; allow?: string[] }): Promise<string> {
+export async function runArgos(opts: { cwd: string; prompt: string; model?: string; allow?: string[]; extraPlugins?: string[] }): Promise<string> {
   return runAgent({ ...opts, agent: ORCHESTRATOR, tools: [...READ_ONLY, ...(opts.allow ?? [])], label: "Argos conduzindo a review…" });
 }
 
@@ -86,6 +91,7 @@ export async function runAgent(opts: {
   agent: string;
   tools: string[];
   label: string;
+  extraPlugins?: string[];
 }): Promise<string> {
   const controller = new AbortController();
   const TIMEOUT_S = 600;
@@ -93,7 +99,7 @@ export async function runAgent(opts: {
 
   const options: Options = {
     model: opts.model || DEFAULT_MODEL,
-    plugins: PLUGINS.map((path) => ({ type: "local", path })),
+    plugins: agentPlugins(opts.extraPlugins).map((path) => ({ type: "local", path })),
     agent: opts.agent,
     permissionMode: "dontAsk",
     allowedTools: opts.tools,
