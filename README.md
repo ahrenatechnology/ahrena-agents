@@ -242,7 +242,9 @@ O motivo nomeia a entrada. Os casos:
 - qualquer **link simbólico** dentro de uma skill (ou a entrada, ou uma subpasta da
   pasta de skills, sendo um link): nada é seguido, nem um link para `/proc`;
 - dois skills com o mesmo `name`, entre todas as entradas;
-- `name` fora de `^[a-z0-9][a-z0-9-]*$`.
+- `name` fora de `^[a-z0-9][a-z0-9-]*$`;
+- frontmatter com a chave `allowed-tools` ou `hooks` no nível de cima: uma lente extra
+  não declara ferramentas nem hooks.
 
 **Segurança: use só skills de uma fonte confiável.** Passe skills lidas da **base do
 PR** (a branch de destino), nunca do checkout do head. Uma lente é o que julga o PR:
