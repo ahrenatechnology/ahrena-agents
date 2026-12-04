@@ -92,8 +92,14 @@ function readFrontmatter(file: string, entry: string): { name: string; descripti
   if (!match) fail(entry, `${SKILL_FILE} sem frontmatter YAML (\`---\`) com name e description`);
   const lines = (match[1] ?? "").split(/\r?\n/);
   // A lente pode julgar o PR: uma skill que pede ferramentas ou hooks próprios amplia a autoridade dela.
-  for (const key of ["allowed-tools", "hooks"]) {
-    if (lines.some((line) => line.startsWith(`${key}:`))) fail(entry, `chave \`${key}\` no frontmatter; uma lente extra não pode declarar ferramentas nem hooks`);
+  // Falha fechada: linha de topo que não é uma chave simples (aspas, `? chave`, etc.) tem grafias YAML
+  // equivalentes que escapariam da recusa por nome, então a dúvida para a execução.
+  for (const line of lines) {
+    if (!line.trim() || /^\s/.test(line) || line.startsWith("#")) continue;
+    const plain = /^([A-Za-z0-9_-]+)\s*:/.exec(line);
+    if (!plain) fail(entry, `linha de frontmatter que não é uma chave simples (${JSON.stringify(line)}); use \`chave: valor\` sem aspas nem \`?\``);
+    const key = plain[1];
+    if (key === "allowed-tools" || key === "hooks") fail(entry, `chave \`${key}\` no frontmatter; uma lente extra não pode declarar ferramentas nem hooks`);
   }
   const name = frontmatterValue(lines, "name", entry);
   const description = frontmatterValue(lines, "description", entry);
