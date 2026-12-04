@@ -123,14 +123,14 @@ test("fail closed: no skill found", () => {
 
 test("fail closed: a SKILL.md without frontmatter name and description", () => {
   const root = tmp();
-  const semFront = join(root, "sem-front");
-  mkdirSync(semFront);
-  writeFileSync(join(semFront, "SKILL.md"), "só corpo\n");
-  assert.match(failure([semFront], root), /sem-front.*frontmatter/s);
-  const semDescricao = skill(join(root, "sem-desc"), "sem-desc", "name: sem-desc");
-  assert.match(failure([semDescricao], root), /sem-desc.*description/s);
-  const semNome = skill(join(root, "sem-nome"), "sem-nome", "description: x");
-  assert.match(failure([semNome], root), /sem-nome.*name/s);
+  const noFront = join(root, "sem-front");
+  mkdirSync(noFront);
+  writeFileSync(join(noFront, "SKILL.md"), "só corpo\n");
+  assert.match(failure([noFront], root), /sem-front.*frontmatter/s);
+  const noDescription = skill(join(root, "sem-desc"), "sem-desc", "name: sem-desc");
+  assert.match(failure([noDescription], root), /sem-desc.*description/s);
+  const noName = skill(join(root, "sem-nome"), "sem-nome", "description: x");
+  assert.match(failure([noName], root), /sem-nome.*name/s);
 });
 
 test("fail closed: a symlink anywhere inside a skill dir, never followed", () => {
@@ -213,11 +213,11 @@ test("fail closed: an unreadable subdirectory maps the fs error to the entry", (
 
 test("fail closed: a duplicate name or description key in the frontmatter", () => {
   const root = tmp();
-  const nome = skill(join(root, "dup-nome"), "dup-nome", "name: dup-nome\nname: outro\ndescription: x");
-  const nomeMsg = failure([nome], root);
-  assert.match(nomeMsg, /dup-nome/);
-  assert.match(nomeMsg, /duplicad/);
-  assert.match(nomeMsg, /name/);
+  const dupName = skill(join(root, "dup-nome"), "dup-nome", "name: dup-nome\nname: outro\ndescription: x");
+  const dupNameMessage = failure([dupName], root);
+  assert.match(dupNameMessage, /dup-nome/);
+  assert.match(dupNameMessage, /duplicad/);
+  assert.match(dupNameMessage, /name/);
   const desc = skill(join(root, "dup-desc"), "dup-desc", "name: dup-desc\ndescription: a\ndescription: b");
   const descMsg = failure([desc], root);
   assert.match(descMsg, /duplicad/);
@@ -231,6 +231,16 @@ test("the lens name and description come from the copy, and no staging is left i
   assert.ok(packs);
   assert.deepEqual(readdirSync(join(packs.pluginPath, "skills")), ["nome-da-lente"]);
   assert.deepEqual(readdirSync(packs.pluginPath).sort(), [".claude-plugin", "skills"]);
+});
+
+test("fail closed: a top-level allowed-tools or hooks key in the frontmatter", () => {
+  const root = tmp();
+  for (const key of ["allowed-tools", "hooks"]) {
+    const dir = skill(join(root, `com-${key}`), `com-${key}`, `name: com-${key}\ndescription: x\n${key}: Bash`);
+    const message = failure([dir], root);
+    assert.match(message, new RegExp(`com-${key}`));
+    assert.match(message, new RegExp(`\`${key}\``));
+  }
 });
 
 test("fail closed after the copy (frontmatter read on the copy) removes the plugin dir", () => {

@@ -91,6 +91,10 @@ function readFrontmatter(file: string, entry: string): { name: string; descripti
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(readFileSync(file, "utf8"));
   if (!match) fail(entry, `${SKILL_FILE} sem frontmatter YAML (\`---\`) com name e description`);
   const lines = (match[1] ?? "").split(/\r?\n/);
+  // A lente pode julgar o PR: uma skill que pede ferramentas ou hooks próprios amplia a autoridade dela.
+  for (const key of ["allowed-tools", "hooks"]) {
+    if (lines.some((line) => line.startsWith(`${key}:`))) fail(entry, `chave \`${key}\` no frontmatter; uma lente extra não pode declarar ferramentas nem hooks`);
+  }
   const name = frontmatterValue(lines, "name", entry);
   const description = frontmatterValue(lines, "description", entry);
   if (!name) fail(entry, `${SKILL_FILE} sem \`name\` no frontmatter`);
