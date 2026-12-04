@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { buildGraph } from "./code-review/graph";
 import { renderPreview } from "./code-review/preview";
@@ -5,6 +6,7 @@ import { renderComment } from "./code-review/comment";
 import type { ReviewStateT } from "./code-review/state";
 import { fetchGithubChecks, loadChecks, type Check } from "./code-review/checks";
 import { resolveExecution } from "./code-review/execution";
+import { parseSkillPacks, resolveSkillPacks, SkillPackError, type SkillPacks } from "./code-review/skill-packs";
 
 // Carrega CLAUDE_CODE_OAUTH_TOKEN (e afins) de um .env local, se houver.
 try {
@@ -61,6 +63,23 @@ async function resolveChecks(opts: { file?: string; changed?: string; wait?: num
   }
 }
 
+/**
+ * As lentes extras (skill packs). Falha fechada: uma entrada inválida para a execução
+ * aqui, antes de qualquer chamada ao modelo, e nunca vira um comment sem a lente.
+ */
+function resolvePacks(raw: string | undefined, repoPath: string): SkillPacks | undefined {
+  try {
+    const packs = resolveSkillPacks(parseSkillPacks(raw), repoPath);
+    // A cópia vive em tmp só durante a review.
+    if (packs) process.on("exit", () => rmSync(packs.pluginPath, { recursive: true, force: true }));
+    return packs;
+  } catch (error) {
+    if (!(error instanceof SkillPackError)) throw error;
+    process.stderr.write(`skill-packs: ${error.message}\n`);
+    process.exit(1);
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -81,14 +100,19 @@ async function main(): Promise<void> {
       "head-ref": { type: "string" },
       fix: { type: "string" },
       "max-rounds": { type: "string" },
+      "skill-packs": { type: "string" },
     },
   });
+
+  const repoPath = values["repo-path"] ?? process.cwd();
+  // Antes de montar o grafo: com lente inválida, o modelo nem é chamado.
+  const skillPacks = resolvePacks(values["skill-packs"] ?? process.env.ARGOS_SKILL_PACKS, repoPath);
 
   const graph = buildGraph();
   const input = {
     pr: values.pr ? Number(values.pr) : 0,
     changed: values.changed,
-    repoPath: values["repo-path"] ?? process.cwd(),
+    repoPath,
     // Vazio → o nó aplica o default da plataforma (flag vence env).
     model: values.model ?? process.env.ARGOS_MODEL,
     clefModel: values["clef-model"] ?? process.env.CLEF_MODEL,
@@ -109,6 +133,7 @@ async function main(): Promise<void> {
     }),
     fix: boolOpt(values.fix ?? process.env.ARGOS_FIX) ?? false,
     maxRounds: numOpt(values["max-rounds"] ?? process.env.ARGOS_MAX_ROUNDS),
+    skillPacks,
   };
 
   // Cospe uma prévia por etapa conforme o grafo avança; acumula o resultado.

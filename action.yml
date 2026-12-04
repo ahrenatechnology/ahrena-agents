@@ -63,6 +63,9 @@ inputs:
   max-rounds:
     description: "Limite de rodadas do Erodos num PR segurado (bloqueante, checagem vermelha); depois disso, uma pessoa decide. Vazio → default (2). Os warnings de um approve têm sempre uma rodada só."
     required: false
+  skill-packs:
+    description: "Lentes extras que rodam além das do router: caminhos (absolutos) de pastas de skills ou de pastas com subpastas de skills, separados por vírgula ou quebra de linha. Falha fechada: entrada inválida para o job. Use só skills de uma fonte confiável, a base do PR, nunca o head: senão o PR reescreve a lente que o julga. Vazio → nenhuma lente extra."
+    required: false
   push-token:
     description: "Token de um GitHub App para o Erodos empurrar o commit. Obrigatório para o Erodos escrever: um push com o GITHUB_TOKEN não dispara o CI de novo, e a nova revisão não aconteceria."
     required: false
@@ -91,6 +94,7 @@ runs:
     ARGOS_EXEC_COMMANDS: ${{ inputs.exec-commands }}
     ARGOS_FIX: ${{ inputs.fix }}
     ARGOS_MAX_ROUNDS: ${{ inputs.max-rounds }}
+    ARGOS_SKILL_PACKS: ${{ inputs.skill-packs }}
     ARGOS_PUSH_TOKEN: ${{ inputs.push-token }}
   args:
     - "--pr"
