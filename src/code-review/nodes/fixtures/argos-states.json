@@ -1,0 +1,117 @@
+{
+  "plugins": [
+    "ahrena/ahrena-framework/engineering/code-review",
+    "ahrena/ahrena-framework/engineering/quality",
+    "ahrena/ahrena-framework/engineering/fundamentals",
+    "ahrena/ahrena-framework/engineering/security",
+    "ahrena/ahrena-framework/engineering/reliability",
+    "ahrena/ahrena-framework/engineering/observability",
+    "ahrena/ahrena-framework/engineering/typescript",
+    "ahrena/ahrena-framework/engineering/python",
+    "ahrena/ahrena-framework/engineering/go",
+    "ahrena/ahrena-framework/engineering/rust",
+    "ahrena/ahrena-framework/foundation"
+  ],
+  "cases": [
+    {
+      "name": "minimal",
+      "state": {
+        "pr": 7,
+        "repoPath": "/repo"
+      },
+      "prompt": "Conduza a review do PR #7 (mudança: não informada).\n\nNarre o parecer como preferir, mas ENCERRE com DOIS artefatos de máquina, nesta ordem:\n\n1) Uma linha de verdict, sozinha, token em inglês minúsculo:\n   `Verdict: approve` (nada bloqueia), `Verdict: request_changes` (há bloqueio) ou\n   `Verdict: comment` (só observação). Ressalvas não-bloqueantes ainda são `approve`.\n\n2) A LISTA de achados, num bloco cercado começando com ```findings e terminando com ```,\n   contendo um array JSON (pode ser `[]`). Um objeto por achado, campos:\n   - \"severity\": \"blocking\" (impede o merge) ou \"warning\" (não impede);\n   - \"title\": frase curta do problema;\n   - \"file\", \"line\": onde (quando aplicável);\n   - \"kind\": \"como\" (forma — comportamento IGUAL, dá pra auto-corrigir) ou\n     \"oque\" (intenção — regra de negócio/escopo/contrato; precisa de humano);\n   - \"rule\": a regra do framework, se houver.\n   Liste TODOS os achados não-triviais, inclusive os não-bloqueantes (warnings).\n   Exemplo de uma linha: {\"severity\":\"warning\",\"title\":\"nome pouco claro\",\"file\":\"src/x.ts\",\"line\":12,\"kind\":\"como\"}"
+    },
+    {
+      "name": "full",
+      "state": {
+        "pr": 12,
+        "repoPath": "/repo",
+        "changed": "aaa1111...bbb2222",
+        "checks": [
+          {
+            "name": "lint",
+            "conclusion": "success"
+          },
+          {
+            "name": "test",
+            "conclusion": "failure",
+            "summary": "2 falhas"
+          }
+        ],
+        "routing": {
+          "ok": true,
+          "routes": [
+            {
+              "id": "typescript",
+              "skill": "ahrena-engineering-typescript:reviewing-typescript",
+              "on": [
+                "src/a.ts"
+              ]
+            }
+          ],
+          "skills": [
+            "ahrena-engineering-typescript:reviewing-typescript"
+          ],
+          "notSelected": [
+            "ahrena-engineering-python:reviewing-python"
+          ],
+          "unrouted": [
+            "README.md"
+          ]
+        },
+        "detectorRuns": [
+          {
+            "detector": "python-structure",
+            "ok": true
+          },
+          {
+            "detector": "python-comments",
+            "ok": false,
+            "error": "falhou"
+          }
+        ],
+        "detections": [
+          {
+            "detector": "python-structure",
+            "file": "src/a.py",
+            "line": 3,
+            "rule": "structure",
+            "message": "função longa"
+          }
+        ],
+        "execution": {
+          "permitted": true,
+          "commands": [
+            "make test"
+          ],
+          "sameRepository": true,
+          "headRef": "feat/x"
+        }
+      },
+      "prompt": "Conduza a review do PR #12 (mudança: aaa1111...bbb2222).\n\nAntes de você, o pipeline rodou as checagens determinísticas (CI, lint, testes). O resultado:\n- test: VERMELHA — 2 falhas\n- lint: success\n\nUse-as como fatos:\n- não repita como achado o que uma checagem já decidiu, nem a contradiga;\n- cada checagem VERMELHA (test) é um achado \"blocking\" na sua lista, com o nome dela no \"rule\"; diga, se a mudança mostrar, a causa provável;\n- ao julgar os testes, considere o que as checagens provaram e o que nenhuma delas cobre.\n\nO passo 1 já rodou, por script: o route-review.py do framework selecionou as lentes. Não roteie de novo.\n- Rotas que dispararam: typescript.\n- Lentes a rodar, e só elas: ahrena-engineering-typescript:reviewing-typescript.\n- Lentes não selecionadas (diga no parecer; não selecionada não é limpa): ahrena-engineering-python:reviewing-python.\n- Caminhos que só a varredura de base alcançou (diga que não foram cobertos): README.md.\n\nOs detectores do framework rodaram sobre os arquivos que dispararam as rotas deles: python-structure, python-comments.\nCandidatos que eles levantaram (passe cada um pelo limite da regra, o passo 6, e liste os que ficam, com o detector no \"rule\"):\n- src/a.py:3 [structure] função longa\n- python-comments não decidiu (falhou): as condições dele são um achado unchecked.\n\nExecução permitida, e só com os comandos que o projeto declarou:\n- `make test`\nUse-os para as condições que precisam rodar algo (o passo 5). O que nenhum deles cobre é unchecked.\n\nNarre o parecer como preferir, mas ENCERRE com DOIS artefatos de máquina, nesta ordem:\n\n1) Uma linha de verdict, sozinha, token em inglês minúsculo:\n   `Verdict: approve` (nada bloqueia), `Verdict: request_changes` (há bloqueio) ou\n   `Verdict: comment` (só observação). Ressalvas não-bloqueantes ainda são `approve`.\n\n2) A LISTA de achados, num bloco cercado começando com ```findings e terminando com ```,\n   contendo um array JSON (pode ser `[]`). Um objeto por achado, campos:\n   - \"severity\": \"blocking\" (impede o merge) ou \"warning\" (não impede);\n   - \"title\": frase curta do problema;\n   - \"file\", \"line\": onde (quando aplicável);\n   - \"kind\": \"como\" (forma — comportamento IGUAL, dá pra auto-corrigir) ou\n     \"oque\" (intenção — regra de negócio/escopo/contrato; precisa de humano);\n   - \"rule\": a regra do framework, se houver.\n   Liste TODOS os achados não-triviais, inclusive os não-bloqueantes (warnings).\n   Exemplo de uma linha: {\"severity\":\"warning\",\"title\":\"nome pouco claro\",\"file\":\"src/x.ts\",\"line\":12,\"kind\":\"como\"}"
+    },
+    {
+      "name": "routing-failed-and-execution-denied",
+      "state": {
+        "pr": 3,
+        "repoPath": "/repo",
+        "changed": "ccc...ddd",
+        "routing": {
+          "ok": false,
+          "error": "sem python",
+          "routes": [],
+          "skills": [],
+          "notSelected": [],
+          "unrouted": []
+        },
+        "execution": {
+          "permitted": false,
+          "reason": "PR de fork",
+          "commands": [],
+          "sameRepository": false
+        }
+      },
+      "prompt": "Conduza a review do PR #3 (mudança: ccc...ddd).\n\nO router do framework (route-review.py) não rodou: sem python.\nRoteie você, como manda o reviewing-diffs, e diga no parecer que a seleção não foi feita por script.\n\nExecução não permitida neste review: PR de fork.\nCada condição que precisa rodar algo (o passo 5) é um achado unchecked, com o nome da condição e esse motivo.\n\nNarre o parecer como preferir, mas ENCERRE com DOIS artefatos de máquina, nesta ordem:\n\n1) Uma linha de verdict, sozinha, token em inglês minúsculo:\n   `Verdict: approve` (nada bloqueia), `Verdict: request_changes` (há bloqueio) ou\n   `Verdict: comment` (só observação). Ressalvas não-bloqueantes ainda são `approve`.\n\n2) A LISTA de achados, num bloco cercado começando com ```findings e terminando com ```,\n   contendo um array JSON (pode ser `[]`). Um objeto por achado, campos:\n   - \"severity\": \"blocking\" (impede o merge) ou \"warning\" (não impede);\n   - \"title\": frase curta do problema;\n   - \"file\", \"line\": onde (quando aplicável);\n   - \"kind\": \"como\" (forma — comportamento IGUAL, dá pra auto-corrigir) ou\n     \"oque\" (intenção — regra de negócio/escopo/contrato; precisa de humano);\n   - \"rule\": a regra do framework, se houver.\n   Liste TODOS os achados não-triviais, inclusive os não-bloqueantes (warnings).\n   Exemplo de uma linha: {\"severity\":\"warning\",\"title\":\"nome pouco claro\",\"file\":\"src/x.ts\",\"line\":12,\"kind\":\"como\"}"
+    }
+  ]
+}

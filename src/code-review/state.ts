@@ -3,6 +3,7 @@ import type { Finding } from "./findings";
 import type { Check } from "./checks";
 import type { Detection, DetectorRun, Routing } from "./routing";
 import type { Execution } from "./execution";
+import type { SkillPacks } from "./skill-packs";
 
 export type Verdict = "approve" | "request_changes" | "comment";
 
@@ -39,6 +40,8 @@ export const ReviewState = Annotation.Root({
   detections: Annotation<Detection[]>(),
   /** Se o review pode executar, e quais comandos (passo 5 das lentes; o Erodos confirma o fix com eles). */
   execution: Annotation<Execution>(),
+  /** Lentes extras de quem chamou (plugin local com a cópia das skills): rodam além das do router; o Erodos não as recebe. */
+  skillPacks: Annotation<SkillPacks | undefined>(),
   /** O Erodos aplica os achados mecânicos e empurra o commit; desligado, a delegação cai para uma pessoa. */
   fix: Annotation<boolean>(),
   /** Limite de rodadas do loop correção → nova revisão; vazio → default (2). */
