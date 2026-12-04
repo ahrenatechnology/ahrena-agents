@@ -70,8 +70,20 @@ async function resolveChecks(opts: { file?: string; changed?: string; wait?: num
 function resolvePacks(raw: string | undefined, repoPath: string): SkillPacks | undefined {
   try {
     const packs = resolveSkillPacks(parseSkillPacks(raw), repoPath);
-    // A cópia vive em tmp só durante a review.
-    if (packs) process.on("exit", () => rmSync(packs.pluginPath, { recursive: true, force: true }));
+    // A cópia vive em tmp só durante a review. `exit` não roda em SIGINT/SIGTERM:
+    // os sinais apagam a cópia e saem com 128 + o número do sinal.
+    if (packs) {
+      const cleanup = (): void => rmSync(packs.pluginPath, { recursive: true, force: true });
+      process.on("exit", cleanup);
+      process.on("SIGINT", () => {
+        cleanup();
+        process.exit(130);
+      });
+      process.on("SIGTERM", () => {
+        cleanup();
+        process.exit(143);
+      });
+    }
     return packs;
   } catch (error) {
     if (!(error instanceof SkillPackError)) throw error;
