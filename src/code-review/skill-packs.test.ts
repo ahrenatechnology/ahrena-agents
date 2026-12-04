@@ -243,6 +243,28 @@ test("fail closed: a top-level allowed-tools or hooks key in the frontmatter", (
   }
 });
 
+test("fail closed: quoted, spaced and explicit-key spellings of allowed-tools or hooks", () => {
+  const root = tmp();
+  const spellings = [
+    '"allowed-tools": Bash',
+    "'allowed-tools': Bash",
+    "allowed-tools : Bash",
+    "? allowed-tools\n: Bash",
+    '"hooks":\n  PreToolUse: x',
+    "hooks :\n  PreToolUse: x",
+  ];
+  spellings.forEach((spelling, i) => {
+    const dir = skill(join(root, `grafia-${i}`), `grafia-${i}`, `name: grafia-${i}\ndescription: x\n${spelling}`);
+    assert.match(failure([dir], root), new RegExp(`grafia-${i}`));
+  });
+});
+
+test("block scalars with indented continuation lines and comments still pass", () => {
+  const root = tmp();
+  const dir = skill(join(root, "bloco"), "bloco", "# comentário\nname: bloco\ndescription: >\n  linha um\n  linha dois\n\nextra: |\n  texto");
+  assert.ok(resolveSkillPacks([dir], root));
+});
+
 test("fail closed after the copy (frontmatter read on the copy) removes the plugin dir", () => {
   const root = tmp();
   const dir = join(root, "sem-front");
