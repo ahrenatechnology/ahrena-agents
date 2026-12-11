@@ -10,7 +10,8 @@ export const ENGINEERING = join(FRAMEWORK, "engineering");
  * Plugins do ahrena-framework que o Argos orquestrador precisa carregar: o
  * próprio `code-review` (o orquestrador), o `quality` (router + publicação do
  * verdict + landing + docs), as regras (`fundamentals`), e as lenses
- * (`security`, `reliability`, `observability`, as linguagens e `foundation`).
+ * (`security`, `reliability`, `observability`, `devops`, `terraform`, `database`,
+ * as linguagens e `foundation`).
  * As lenses que disparam são decididas pelo `routes.json`, que referencia
  * skills nesses plugins.
  */
@@ -21,6 +22,9 @@ export const PLUGINS = [
   join(ENGINEERING, "security"),
   join(ENGINEERING, "reliability"),
   join(ENGINEERING, "observability"),
+  join(ENGINEERING, "devops"),
+  join(ENGINEERING, "terraform"),
+  join(ENGINEERING, "database"),
   join(ENGINEERING, "typescript"),
   join(ENGINEERING, "python"),
   join(ENGINEERING, "go"),
