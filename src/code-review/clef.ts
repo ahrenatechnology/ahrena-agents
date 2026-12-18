@@ -83,12 +83,12 @@ export interface ClefResult {
 }
 
 /**
- * Chama o modelo de decisão Clef (Workers AI) pelo SDK oficial da Cloudflare.
+ * Calls the Clef decision model (Workers AI) through Cloudflare's official SDK.
  *
- * Usa `client.post` com path literal de propósito: o helper `ai.run` escapa o
- * model id (`@cf/cloudflare/clef-2`) and breaks the route (400 "No route"). Pelo
- * `post` a gente mantém o que o SDK dá (auth, retry, timeout, erro tipado) sem
- * o bug de encoding. Requer CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN
+ * Uses `client.post` with a literal path on purpose: the `ai.run` helper escapes the
+ * model id (`@cf/cloudflare/clef-2`) and breaks the route (400 "No route"). Through
+ * `post` we keep what the SDK gives (auth, retry, timeout, typed error) without
+ * the encoding bug. Requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
  * (Workers AI scope); with an injected `client` only the account id is read.
  */
 export async function runClef(input: {
