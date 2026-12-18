@@ -110,9 +110,21 @@ function decisionLine(reading: Reading, model: string): string {
   return `${reading.action}: modelo=${model}, risco=${reading.risk}, auto_merge=${reading.pAuto.toFixed(2)}, regressão=${reading.pReg.toFixed(2)}`;
 }
 
-/** O nome do modelo que vai para o log e para a decisão: só caracteres de id de modelo, tamanho limitado (#39). */
+/**
+ * O nome do modelo que vai para o log e para a decisão: só caracteres de id de modelo, tamanho limitado (#39).
+ * Um ARN leva o id da conta AWS, então dele só sai o último segmento (#39).
+ */
 function safeModelName(raw: string): string {
-  return raw.replace(/[^\w.@/:-]/g, "").slice(0, 64);
+  const name = raw.startsWith("arn:") ? raw.slice(Math.max(raw.lastIndexOf("/"), raw.lastIndexOf(":")) + 1) : raw;
+  return name.replace(/[^\w.@/:-]/g, "").slice(0, 64);
+}
+
+/** A classe do erro, só `[A-Za-z0-9_]` e até 40 caracteres; nunca a mensagem; ausente se não houver (#39). */
+function safeErrorName(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const name = error.name !== "Error" ? error.name : error.constructor.name;
+  const clean = String(name).replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+  return clean || undefined;
 }
 
 /** Dependências injetáveis do nó: nos testes, o cliente da Cloudflare e o destino do log são stubs (#39). */
@@ -131,7 +143,7 @@ type Outcome = { ok: true; answers: ClefAnswers; model: string } | { ok: false; 
  * Faz UMA chamada de modelo e escreve a linha `decisor-sample` dela (#39). Nunca lança:
  * a falha volta como `ok: false` com o rótulo fechado do erro, para a sombra jamais
  * derrubar o primário (#39). A linha só leva campos nomeados: nada do dossiê, nem
- * o texto de um erro — só `error_type`, `status` e `cf_error_code`.
+ * o texto de um erro — só `error_type`, `error_name`, `status` e `cf_error_code`.
  */
 async function ask(
   role: Role,
@@ -172,6 +184,7 @@ async function ask(
       role,
       model: safeModelName(requested),
       error_type: failure.errorType,
+      error_name: safeErrorName(error),
       status: failure.status,
       cf_error_code: failure.cfErrorCode,
       latency_ms: Math.round(performance.now() - started),
@@ -203,8 +216,8 @@ export async function runDecisor(state: ReviewStateT, deps: DecisorDeps = {}): P
   }
   const read = (answers: ClefAnswers) => interpret(answers, autoMergeMin, regressionMax);
 
-  // #39: provider pluggável. Cloudflare (Clef nativo) é o default; bedrock usa um
-  // LLM on-demand na AWS e devolve a MESMA forma de respostas.
+  /* #39: provider pluggável. Cloudflare (Clef nativo) é o default; bedrock usa um
+     LLM on-demand na AWS e devolve a MESMA forma de respostas. */
   const provider = (state.provider || "cloudflare").toLowerCase();
   const askClef = (model: string) => () =>
     runClef({ state: dossier, questions: QUESTIONS, model, client: deps.client });
@@ -233,9 +246,9 @@ export async function runDecisor(state: ReviewStateT, deps: DecisorDeps = {}): P
     }
   }
 
-  // #39: `ask` nunca lança, então a sombra não derruba o primário. O Promise.all espera
-  // pela sombra mesmo quando o primário falhou, para a linha dela sair antes de o
-  // processo terminar; o timeout do SDK limita essa espera.
+  /* #39: `ask` nunca lança, então a sombra não derruba o primário. O Promise.all espera
+     pela sombra mesmo quando o primário falhou, para a linha dela sair antes de o
+     processo terminar; o timeout do SDK limita essa espera. */
   const [outcome] = await Promise.all([primary, shadow]);
   if (!outcome.ok) return { decision: `hold_for_human: Decisor indisponível (${outcome.errorType})` };
   return { decision: decisionLine(read(outcome.answers), outcome.model) };

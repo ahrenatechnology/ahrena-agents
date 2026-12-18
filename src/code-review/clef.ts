@@ -1,6 +1,6 @@
 import Cloudflare from "cloudflare";
 
-/** Modelo de decisão default (Workers AI). `CLEF_MODEL=clef` volta ao modelo anterior sem release. */
+/** Modelo de decisão default (Workers AI). `CLEF_MODEL=clef` volta ao modelo anterior sem release (#39). */
 export const DEFAULT_CLEF_MODEL = "clef-2";
 
 /** Uma pergunta tipada da System One API do Clef. */
@@ -67,12 +67,12 @@ export function describeFailure(error: unknown): FailureFields {
   return { errorType: "unknown" };
 }
 
-/** O pedaço do cliente da Cloudflare que o Decisor usa: injetável nos testes (sem rede, sem credencial). */
+/** O pedaço do cliente da Cloudflare que o Decisor usa: injetável nos testes (sem rede, sem credencial) (#39). */
 export interface ClefClient {
   post(path: string, opts: { body: unknown }): Promise<unknown>;
 }
 
-/** O que uma chamada ao Clef devolve: as respostas e o que o Decisor registra de cada chamada. */
+/** O que uma chamada ao Clef devolve: as respostas e o que o Decisor registra de cada chamada (#39). */
 export interface ClefResult {
   answers: ClefAnswers;
   /** Modelo que respondeu, segundo o envelope; vazio se o envelope não disse (#39). */
@@ -111,8 +111,8 @@ export async function runClef(input: {
   })) as ClefEnvelope;
   const latencyMs = Math.round(performance.now() - started);
 
-  // #39: o envelope da Workers AI pode vir com HTTP 200 e success=false. O texto de
-  // errors[].message não sai daqui: só o código numérico, que o Decisor registra.
+  /* #39: o envelope da Workers AI pode vir com HTTP 200 e success=false. O texto de
+     errors[].message não sai daqui: só o código numérico, que o Decisor registra. */
   if (!res.success || !res.result) {
     const code = res.errors?.[0]?.code;
     throw new ClefError("envelope_failure", typeof code === "number" ? code : undefined);

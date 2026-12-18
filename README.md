@@ -317,9 +317,12 @@ decisor-sample {"role":"primary","model":"clef-2","action":"auto_merge","p_auto_
 
 Na falha, a linha leva campos fechados no lugar das probabilidades: `error_type`
 (`envelope_failure`, `missing_credentials`, `timeout`, `connection`, `http` ou
-`unknown`), `status` (HTTP, quando o erro tem um) e `cf_error_code` (código numérico
-do envelope, quando há). O texto do erro do provedor nunca vai ao log nem à decisão
-(`hold_for_human: Decisor indisponível (<error_type>)`). A linha nunca leva o
+`unknown`), `error_name` (a classe do erro, só `[A-Za-z0-9_]` e até 40 caracteres,
+ausente quando não há; nunca a mensagem), `status` (HTTP, quando o erro tem um) e
+`cf_error_code` (código numérico do envelope, quando há). O texto do erro do provedor nunca vai ao log nem à decisão
+(`hold_for_human: Decisor indisponível (<error_type>)`). Um modelo informado como ARN
+(`arn:...`) é registrado só pelo último segmento, para o id da conta AWS não ir ao
+log nem ao comentário do PR. A linha nunca leva o
 dossiê, URL, token nem account id, então o relatório de
 comparação sai de `gh run view --log | grep decisor-sample`.
 

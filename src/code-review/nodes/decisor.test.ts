@@ -4,8 +4,8 @@ import Cloudflare from "cloudflare";
 import * as decisorModule from "./decisor";
 import type { ReviewStateT } from "../state";
 
-// #39: no network and no credential; the Cloudflare client is a stub, and the
-// account id / token are fake values set for the duration of each test.
+/* #39: no network and no credential; the Cloudflare client is a stub, and the
+   account id / token are fake values set for the duration of each test. */
 const FAKE_ACCOUNT = "0123456789abcdef0123456789abcdef";
 const FAKE_TOKEN = "fake-token-do-not-leak-9f8e7d";
 
@@ -342,4 +342,62 @@ test("#39/AC-7: sample lines carry no dossier content", async () => {
     clef: envelope("clef", 0.9, 0.05),
   });
   for (const line of lines) assert.ok(!line.includes("SECRET-DOSSIER-TEXT"));
+});
+
+const MODEL_ARN = "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc";
+
+test("#39/AC-7: a Bedrock model given as an ARN reaches the decision and the sample line by its last segment only", async () => {
+  const lines: string[] = [];
+  const bedrock = async () => envelope("ignored", 0.9, 0.05).result.answers as never;
+  const patch = await decisorModule.runDecisor(baseState({ provider: "bedrock", bedrockModel: MODEL_ARN }), {
+    bedrock,
+    log: (line: string) => lines.push(line),
+  });
+  for (const text of [patch.decision as string, ...lines]) {
+    assert.ok(!text.includes("123456789012"), text);
+    assert.ok(!text.includes("arn:"), text);
+  }
+  assert.match(patch.decision as string, /modelo=abc,/);
+  assert.equal(samples(lines)[0].model, "abc");
+});
+
+test("#39/AC-7: an ARN model on a failed call is also logged by its last segment only", async () => {
+  const lines: string[] = [];
+  const bedrock = async () => {
+    throw new Error("boom");
+  };
+  await decisorModule.runDecisor(baseState({ provider: "bedrock", bedrockModel: MODEL_ARN }), {
+    bedrock,
+    log: (line: string) => lines.push(line),
+  });
+  assert.ok(!lines.join("\n").includes("123456789012"));
+  assert.equal(samples(lines)[0].model, "abc");
+});
+
+test("#39/AC-6: a failure outside Clef, HTTP and timeout logs the error class name, never its message", async () => {
+  class InterpretationError extends Error {}
+  const { patch, lines } = await run(baseState(), { "clef-2": new InterpretationError("secret detail 123456789012") });
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (unknown)");
+  const sample = samples(lines)[0];
+  assert.equal(sample.error_type, "unknown");
+  assert.equal(sample.error_name, "InterpretationError");
+  assert.ok(!lines.join("\n").includes("secret detail"));
+});
+
+test("#39/AC-6: error_name keeps only word characters, at most 40, and is omitted when the error has no name", async () => {
+  const odd = Object.assign(new Error("x"), { name: "Bad Name: arn/role-" + "z".repeat(60) });
+  const { lines } = await run(baseState(), { "clef-2": odd });
+  const name = samples(lines)[0].error_name as string;
+  assert.match(name, /^\w{1,40}$/);
+  assert.ok(!name.includes(":") && !name.includes("/") && !name.includes(" "));
+
+  const bareLines: string[] = [];
+  const bedrock = async () => {
+    throw "not an error object";
+  };
+  await decisorModule.runDecisor(baseState({ provider: "bedrock", bedrockModel: "m" }), {
+    bedrock,
+    log: (line: string) => bareLines.push(line),
+  });
+  assert.ok(!("error_name" in samples(bareLines)[0]));
 });
