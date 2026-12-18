@@ -166,7 +166,8 @@ variável de ambiente → default. Na GitHub Action, cada um é um `input`.
 |---|---|---|---|---|
 | `--model` | `ARGOS_MODEL` | `argos-model` | `claude-opus-4-8` | modelo do **Argos** (quem revisa) |
 | `--decisor-provider` | `DECISOR_PROVIDER` | `decisor-provider` | `cloudflare` | onde o **Decisor** roda: `cloudflare` (Clef nativo) ou `bedrock` (AWS) |
-| `--clef-model` | `CLEF_MODEL` | `clef-model` | `clef` | modelo do Decisor **no Cloudflare** (ex.: `clef-flash`) |
+| `--clef-model` | `CLEF_MODEL` | `clef-model` | `clef-2` | modelo do Decisor **no Cloudflare**; `clef` volta ao modelo anterior |
+| `--clef-shadow-model` | `CLEF_SHADOW_MODEL` | `clef-shadow-model` | — | modelo **em sombra** (provider `cloudflare`): recebe as mesmas perguntas sobre o mesmo dossiê, só registra; nunca decide |
 | `--bedrock-model` | `BEDROCK_MODEL` | `bedrock-model` | — | id do modelo **no Bedrock** (quando `decisor-provider=bedrock`) |
 | `--auto-merge-min` | `DECISOR_AUTO_MERGE_MIN` | `auto-merge-min` | `0.85` | prob. **mínima** de `auto_merge` p/ fechar sozinho (0–1) |
 | `--regression-max` | `DECISOR_REGRESSION_MAX` | `regression-max` | `0.15` | prob. **máxima** de regressão tolerada (0–1) |
@@ -182,9 +183,9 @@ merge não depende dele (#19).
 **Exemplos**
 
 ```bash
-# CLI: afrouxa o gate e usa o modelo rápido do Clef
+# CLI: afrouxa o gate e volta ao Clef anterior
 ahrena-review --pr 12 --changed "origin/main...HEAD" \
-  --clef-model clef-flash --auto-merge-min 0.80
+  --clef-model clef --auto-merge-min 0.80
 ```
 
 ```yaml
@@ -202,7 +203,7 @@ Forma completa da CLI:
 ```
 ahrena-review --pr <n> [--changed <base>...<head>]
   [--model <id>] [--decisor-provider cloudflare|bedrock]
-  [--clef-model <id>] [--bedrock-model <id>]
+  [--clef-model <id>] [--clef-shadow-model <id>] [--bedrock-model <id>]
   [--auto-merge-min <0–1>] [--regression-max <0–1>]
   [--skill-packs <caminho>[,<caminho>…]]
 ```
@@ -286,6 +287,37 @@ A action roda em Docker: dentro do contêiner o workspace é `/github/workspace`
 `${{ github.workspace }}` (o caminho do runner) não existe lá. Por isso o caminho é
 absoluto a partir de `/github/workspace`. O head fica na raiz, como no exemplo da
 action acima, e a base numa subpasta; as lentes vêm da base, que o PR não altera.
+
+### Clef 2 e a comparação em sombra
+
+O Decisor pergunta ao `@cf/cloudflare/clef-2` por padrão (`model: "clef-2"` no
+corpo). A API é a mesma do `clef`, com as mesmas perguntas, o mesmo formato de
+resposta e os mesmos limiares (0,85 / 0,15). A linha de decisão diz qual modelo
+respondeu:
+
+```
+hold_for_human: modelo=clef-2, risco=low, auto_merge=0.78, regressão=0.08
+```
+
+**Voltar ao Clef anterior não pede release:** `CLEF_MODEL=clef` (ou
+`--clef-model clef`, ou o input `clef-model: clef`).
+
+**Sombra.** Com `CLEF_SHADOW_MODEL` (ou `--clef-shadow-model`, ou o input
+`clef-shadow-model`), por exemplo `clef`, o Decisor pergunta também ao modelo em
+sombra, em paralelo, as mesmas perguntas sobre o mesmo dossiê. Só a resposta do
+modelo principal vira `decision`. Uma falha da sombra é registrada e não muda a
+decisão. A sombra só vale com o provider `cloudflare`.
+
+Cada chamada de modelo escreve **uma linha no stderr**, com o prefixo fixo
+`decisor-sample` e um JSON de uma linha:
+
+```
+decisor-sample {"role":"primary","model":"clef-2","action":"auto_merge","p_auto_merge":0.83,"p_regression":0.08,"risk":"low","latency_ms":812,"input_tokens":1700,"output_tokens":40,"pr":123}
+```
+
+Na falha, a linha leva `"error"` (higienizado) no lugar das probabilidades. A
+linha nunca leva o dossiê, URL, token nem account id, então o relatório de
+comparação sai de `gh run view --log | grep decisor-sample`.
 
 ### Provider do Decisor: Cloudflare ou Bedrock
 

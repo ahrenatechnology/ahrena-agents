@@ -19,7 +19,10 @@ inputs:
     description: "API token da Cloudflare com escopo Workers AI, para o Decisor."
     required: false
   clef-model:
-    description: "Modelo de decisão (provider cloudflare). Vazio → default (clef). Ex.: clef-flash."
+    description: "Modelo de decisão (provider cloudflare). Vazio → default (clef-2). clef volta ao modelo anterior."
+    required: false
+  clef-shadow-model:
+    description: "Modelo em sombra (provider cloudflare): recebe as mesmas perguntas e só registra uma linha decisor-sample; nunca decide. Vazio → desligado."
     required: false
   decisor-provider:
     description: "Provider do Decisor: cloudflare (default) ou bedrock."
@@ -80,6 +83,7 @@ runs:
     CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
     CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
     CLEF_MODEL: ${{ inputs.clef-model }}
+    CLEF_SHADOW_MODEL: ${{ inputs.clef-shadow-model }}
     DECISOR_PROVIDER: ${{ inputs.decisor-provider }}
     BEDROCK_MODEL: ${{ inputs.bedrock-model }}
     AWS_REGION: ${{ inputs.aws-region }}
