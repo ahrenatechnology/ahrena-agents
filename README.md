@@ -315,8 +315,12 @@ Cada chamada de modelo escreve **uma linha no stderr**, com o prefixo fixo
 decisor-sample {"role":"primary","model":"clef-2","action":"auto_merge","p_auto_merge":0.83,"p_regression":0.08,"risk":"low","latency_ms":812,"input_tokens":1700,"output_tokens":40,"pr":123}
 ```
 
-Na falha, a linha leva `"error"` (higienizado) no lugar das probabilidades. A
-linha nunca leva o dossiê, URL, token nem account id, então o relatório de
+Na falha, a linha leva campos fechados no lugar das probabilidades: `error_type`
+(`envelope_failure`, `missing_credentials`, `timeout`, `connection`, `http` ou
+`unknown`), `status` (HTTP, quando o erro tem um) e `cf_error_code` (código numérico
+do envelope, quando há). O texto do erro do provedor nunca vai ao log nem à decisão
+(`hold_for_human: Decisor indisponível (<error_type>)`). A linha nunca leva o
+dossiê, URL, token nem account id, então o relatório de
 comparação sai de `gh run view --log | grep decisor-sample`.
 
 ### Provider do Decisor: Cloudflare ou Bedrock

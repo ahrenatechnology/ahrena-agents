@@ -30,6 +30,43 @@ interface ClefEnvelope {
   errors: { code: number; message: string }[];
 }
 
+/** Os rótulos fechados de falha que o Decisor registra no lugar do texto do erro (#39). */
+export type FailureType = "envelope_failure" | "missing_credentials" | "timeout" | "http" | "connection" | "unknown";
+
+/** Falha do próprio Clef: carrega o rótulo e o código numérico, nunca o texto do provedor (#39). */
+export class ClefError extends Error {
+  constructor(
+    readonly kind: "envelope_failure" | "missing_credentials",
+    readonly cfErrorCode?: number,
+  ) {
+    super(`Clef: ${kind}`);
+    this.name = "ClefError";
+  }
+}
+
+/** Os campos fechados de uma falha: o que pode ir ao log e à decisão no lugar da mensagem (#39). */
+export interface FailureFields {
+  errorType: FailureType;
+  status?: number;
+  cfErrorCode?: number;
+}
+
+/**
+ * Classifica uma falha só pela classe e pela forma do erro, nunca pelo texto:
+ * a mensagem de um provedor pode trazer ARN, id de conta ou outra infraestrutura (#39).
+ */
+export function describeFailure(error: unknown): FailureFields {
+  if (error instanceof ClefError) {
+    return { errorType: error.kind, cfErrorCode: error.cfErrorCode };
+  }
+  if (error instanceof Cloudflare.APIConnectionTimeoutError) return { errorType: "timeout" };
+  if (error instanceof Cloudflare.APIConnectionError) return { errorType: "connection" };
+  const shaped = error as { status?: unknown; $metadata?: { httpStatusCode?: unknown } } | null;
+  const status = typeof shaped?.status === "number" ? shaped.status : shaped?.$metadata?.httpStatusCode;
+  if (typeof status === "number") return { errorType: "http", status };
+  return { errorType: "unknown" };
+}
+
 /** O pedaço do cliente da Cloudflare que o Decisor usa: injetável nos testes (sem rede, sem credencial). */
 export interface ClefClient {
   post(path: string, opts: { body: unknown }): Promise<unknown>;
@@ -38,7 +75,7 @@ export interface ClefClient {
 /** O que uma chamada ao Clef devolve: as respostas e o que o Decisor registra de cada chamada. */
 export interface ClefResult {
   answers: ClefAnswers;
-  /** Modelo que respondeu, segundo o envelope; vazio se o envelope não disse. */
+  /** Modelo que respondeu, segundo o envelope; vazio se o envelope não disse (#39). */
   model: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -63,7 +100,7 @@ export async function runClef(input: {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || (!apiToken && !input.client)) {
-    throw new Error("CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN são obrigatórios para o Decisor");
+    throw new ClefError("missing_credentials");
   }
 
   const model = input.model || DEFAULT_CLEF_MODEL;
@@ -74,13 +111,11 @@ export async function runClef(input: {
   })) as ClefEnvelope;
   const latencyMs = Math.round(performance.now() - started);
 
-  // O envelope da Workers AI pode vir com HTTP 200 e success=false (ex.: erro de
-  // modelo). Sem validar, a leitura de `result.answers` estoura com um TypeError
-  // genérico; validando, o motivo real (errors[].message) chega ao chamador.
+  // #39: o envelope da Workers AI pode vir com HTTP 200 e success=false. O texto de
+  // errors[].message não sai daqui: só o código numérico, que o Decisor registra.
   if (!res.success || !res.result) {
-    const message =
-      res.errors?.map((e) => e.message).filter(Boolean).join("; ") || "resposta sem detalhe de erro";
-    throw new Error(`Clef retornou falha: ${message}`);
+    const code = res.errors?.[0]?.code;
+    throw new ClefError("envelope_failure", typeof code === "number" ? code : undefined);
   }
 
   return {

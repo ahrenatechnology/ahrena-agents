@@ -1,9 +1,10 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import Cloudflare from "cloudflare";
 import * as decisorModule from "./decisor";
 import type { ReviewStateT } from "../state";
 
-// No network and no credential: the Cloudflare client is a stub, and the
+// #39: no network and no credential; the Cloudflare client is a stub, and the
 // account id / token are fake values set for the duration of each test.
 const FAKE_ACCOUNT = "0123456789abcdef0123456789abcdef";
 const FAKE_TOKEN = "fake-token-do-not-leak-9f8e7d";
@@ -23,7 +24,7 @@ afterEach(() => {
 
 type Post = { path: string; body: { model: string; state: unknown; questions: unknown } };
 
-/** Envelope in the shape Workers AI returns for the System One API. */
+/** #39: an envelope in the shape Workers AI returns for the System One API. */
 function envelope(model: string, pAuto: number, pReg: number, risk = "low", tokens = { input: 1700, output: 40 }) {
   return {
     success: true,
@@ -51,7 +52,7 @@ function envelope(model: string, pAuto: number, pReg: number, risk = "low", toke
   };
 }
 
-/** Stub of the Cloudflare client: records each post and answers per model path suffix. */
+/** #39: stub of the Cloudflare client; records each post and answers per model path suffix. */
 function stubClient(responses: Record<string, unknown | Error>) {
   const posts: Post[] = [];
   return {
@@ -223,54 +224,96 @@ test("#39/AC-5: the shadow is ignored when the provider is not cloudflare", asyn
   assert.equal(samples(lines).length, 1);
 });
 
-test("#39/AC-6: a shadow failure is logged on its sample line and the decision is unchanged", async () => {
+const ARN_MESSAGE = "AccessDenied: User arn:aws:iam::123456789012:role/ci is not authorized on arn:aws:bedrock:us-east-1::foundation-model/x";
+
+/** #39: an SDK error, the Cloudflare SDK's own class, with a status and a provider message. */
+function httpError(status: number, message: string) {
+  return new Cloudflare.APIError(status, undefined, message, undefined);
+}
+
+test("#39/AC-6: a shadow failure is logged as closed fields and the decision is unchanged", async () => {
   const withShadow = await run(baseState({ clefShadowModel: "clef" }), {
     "clef-2": envelope("clef-2", 0.9, 0.05),
-    clef: new Error("Clef retornou falha: model overloaded\nsecond line"),
+    clef: httpError(503, ARN_MESSAGE),
   });
   const withoutShadow = await run(baseState(), { "clef-2": envelope("clef-2", 0.9, 0.05) });
   assert.equal(withShadow.patch.decision, withoutShadow.patch.decision);
   const shadow = samples(withShadow.lines).find((s) => s.role === "shadow") as Record<string, unknown>;
   assert.equal(shadow.model, "clef");
-  assert.equal(shadow.error, "Clef retornou falha: model overloaded");
+  assert.equal(shadow.error_type, "http");
+  assert.equal(shadow.status, 503);
+  assert.ok(!("error" in shadow));
 });
 
-test("#39/AC-6: a shadow envelope with success=false is a logged failure, not a decision change", async () => {
+test("#39/AC-6: a shadow envelope with success=false logs envelope_failure and the numeric code, never the message", async () => {
   const { patch, lines } = await run(baseState({ clefShadowModel: "clef" }), {
     "clef-2": envelope("clef-2", 0.9, 0.05),
-    clef: { success: false, errors: [{ code: 1, message: "bad model" }] },
+    clef: { success: false, errors: [{ code: 5007, message: "bad model" }] },
   });
   assert.match(patch.decision as string, /^auto_merge: modelo=clef-2/);
   const shadow = samples(lines).find((s) => s.role === "shadow") as Record<string, unknown>;
-  assert.match(shadow.error as string, /bad model/);
+  assert.equal(shadow.error_type, "envelope_failure");
+  assert.equal(shadow.cf_error_code, 5007);
+  assert.ok(!lines.join("\n").includes("bad model"));
 });
 
-test("#39/AC-6: when the primary fails the decision is hold_for_human and the shadow cannot rescue it", async () => {
+test("#39/AC-6: when the primary fails the decision is hold_for_human with the error type and the shadow cannot rescue it", async () => {
   const { patch, lines } = await run(baseState({ clefShadowModel: "clef" }), {
     "clef-2": new Error("boom"),
     clef: envelope("clef", 0.99, 0.01),
   });
-  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (boom)");
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (unknown)");
   const primary = samples(lines).find((s) => s.role === "primary") as Record<string, unknown>;
-  assert.equal(primary.error, "boom");
+  assert.equal(primary.error_type, "unknown");
+  assert.ok(!lines.join("\n").includes("boom"));
 });
 
-test("#39/AC-7: no log line or decision carries the token or the account id, on success", async () => {
+test("#39/AC-6: a timeout is labelled timeout on the sample line and in the decision", async () => {
+  const { patch, lines } = await run(baseState(), { "clef-2": new Cloudflare.APIConnectionTimeoutError() });
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (timeout)");
+  assert.equal(samples(lines)[0].error_type, "timeout");
+});
+
+test("#39/AC-6: missing credentials are labelled missing_credentials", async () => {
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  const lines: string[] = [];
+  const patch = await decisorModule.runDecisor(baseState(), { log: (line: string) => lines.push(line) });
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (missing_credentials)");
+  assert.equal(samples(lines)[0].error_type, "missing_credentials");
+});
+
+test("#39/AC-7: a provider message with infrastructure identifiers never reaches the sample line or the decision", async () => {
   const { patch, lines } = await run(baseState({ clefShadowModel: "clef" }), {
-    "clef-2": envelope("clef-2", 0.9, 0.05),
-    clef: envelope("clef", 0.9, 0.05),
+    "clef-2": httpError(403, ARN_MESSAGE),
+    clef: new Error(ARN_MESSAGE),
   });
   for (const text of [patch.decision as string, ...lines]) {
-    assert.ok(!text.includes(FAKE_TOKEN));
-    assert.ok(!text.includes(FAKE_ACCOUNT));
+    assert.ok(!text.includes("arn:"), text);
+    assert.ok(!text.includes("123456789012"), text);
+    assert.ok(!text.includes("AccessDenied"), text);
   }
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (http)");
+});
+
+test("#39/AC-7: a Bedrock failure with an ARN in its message is labelled, not echoed", async () => {
+  const lines: string[] = [];
+  const bedrock = async () => {
+    throw Object.assign(new Error(ARN_MESSAGE), { $metadata: { httpStatusCode: 403 } });
+  };
+  const patch = await decisorModule.runDecisor(baseState({ provider: "bedrock", bedrockModel: "m" }), {
+    bedrock,
+    log: (line: string) => lines.push(line),
+  });
+  assert.equal(patch.decision, "hold_for_human: Decisor indisponível (http)");
+  const sample = samples(lines)[0];
+  assert.equal(sample.error_type, "http");
+  assert.equal(sample.status, 403);
+  assert.ok(!lines.join("\n").includes("arn:"));
 });
 
 test("#39/AC-7: no log line or decision carries the token or the account id, on failure", async () => {
   const leaky = (model: string) =>
-    new Error(
-      `POST https://api.cloudflare.com/client/v4/accounts/${FAKE_ACCOUNT}/ai/run/@cf/cloudflare/${model} 401 Bearer ${FAKE_TOKEN}`,
-    );
+    httpError(401, `POST https://api.cloudflare.com/client/v4/accounts/${FAKE_ACCOUNT}/ai/run/@cf/cloudflare/${model} 401 Bearer ${FAKE_TOKEN}`);
   const { patch, lines } = await run(baseState({ clefShadowModel: "clef" }), {
     "clef-2": leaky("clef-2"),
     clef: leaky("clef"),
@@ -282,8 +325,11 @@ test("#39/AC-7: no log line or decision carries the token or the account id, on 
   assert.equal(samples(lines).length, 2);
 });
 
-test("#39/AC-7: a token echoed in a message that is not a URL is still redacted", async () => {
-  const { patch, lines } = await run(baseState(), { "clef-2": new Error(`auth failed for ${FAKE_TOKEN} on ${FAKE_ACCOUNT}`) });
+test("#39/AC-7: no log line or decision carries the token or the account id, on success", async () => {
+  const { patch, lines } = await run(baseState({ clefShadowModel: "clef" }), {
+    "clef-2": envelope("clef-2", 0.9, 0.05),
+    clef: envelope("clef", 0.9, 0.05),
+  });
   for (const text of [patch.decision as string, ...lines]) {
     assert.ok(!text.includes(FAKE_TOKEN));
     assert.ok(!text.includes(FAKE_ACCOUNT));
