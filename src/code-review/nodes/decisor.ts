@@ -112,10 +112,11 @@ function decisionLine(reading: Reading, model: string): string {
 
 /**
  * O nome do modelo que vai para o log e para a decisão: só caracteres de id de modelo, tamanho limitado (#39).
- * Um ARN leva o id da conta AWS, então dele só sai o último segmento (#39).
+ * Um ARN leva o id da conta AWS, então dele só sai o que vem depois da última `/` (ou da última `:` se não houver `/`), o id do modelo com seu sufixo de versão (#39).
  */
 function safeModelName(raw: string): string {
-  const name = raw.startsWith("arn:") ? raw.slice(Math.max(raw.lastIndexOf("/"), raw.lastIndexOf(":")) + 1) : raw;
+  const cut = raw.includes("/") ? raw.lastIndexOf("/") : raw.lastIndexOf(":");
+  const name = raw.startsWith("arn:") ? raw.slice(cut + 1) : raw;
   return name.replace(/[^\w.@/:-]/g, "").slice(0, 64);
 }
 

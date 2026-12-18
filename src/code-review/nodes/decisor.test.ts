@@ -361,6 +361,21 @@ test("#39/AC-7: a Bedrock model given as an ARN reaches the decision and the sam
   assert.equal(samples(lines)[0].model, "abc");
 });
 
+const INFERENCE_PROFILE_ARN =
+  "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-3-5-sonnet-20240620-v1:0";
+
+test("#39/AC-7: an ARN whose model id carries a version suffix is logged as the id after the last slash", async () => {
+  const lines: string[] = [];
+  const bedrock = async () => envelope("ignored", 0.9, 0.05).result.answers as never;
+  const patch = await decisorModule.runDecisor(baseState({ provider: "bedrock", bedrockModel: INFERENCE_PROFILE_ARN }), {
+    bedrock,
+    log: (line: string) => lines.push(line),
+  });
+  assert.match(patch.decision as string, /modelo=us\.anthropic\.claude-3-5-sonnet-20240620-v1:0,/);
+  assert.equal(samples(lines)[0].model, "us.anthropic.claude-3-5-sonnet-20240620-v1:0");
+  for (const text of [patch.decision as string, ...lines]) assert.ok(!text.includes("123456789012"), text);
+});
+
 test("#39/AC-7: an ARN model on a failed call is also logged by its last segment only", async () => {
   const lines: string[] = [];
   const bedrock = async () => {

@@ -312,7 +312,7 @@ Cada chamada de modelo escreve **uma linha no stderr**, com o prefixo fixo
 `decisor-sample` e um JSON de uma linha:
 
 ```
-decisor-sample {"role":"primary","model":"clef-2","action":"auto_merge","p_auto_merge":0.83,"p_regression":0.08,"risk":"low","latency_ms":812,"input_tokens":1700,"output_tokens":40,"pr":123}
+decisor-sample {"role":"primary","model":"clef-2","action":"hold_for_human","p_auto_merge":0.83,"p_regression":0.08,"risk":"low","latency_ms":812,"input_tokens":1700,"output_tokens":40,"pr":123}
 ```
 
 Na falha, a linha leva campos fechados no lugar das probabilidades: `error_type`
