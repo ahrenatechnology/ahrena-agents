@@ -1,6 +1,6 @@
 import Cloudflare from "cloudflare";
 
-/** Modelo de decisão default (Workers AI). `CLEF_MODEL=clef` volta ao modelo anterior sem release (#39). */
+/** Default decision model (Workers AI). `CLEF_MODEL=clef` goes back to the previous model without a release (#39). */
 export const DEFAULT_CLEF_MODEL = "clef-2";
 
 /** Uma pergunta tipada da System One API do Clef. */
@@ -30,10 +30,10 @@ interface ClefEnvelope {
   errors: { code: number; message: string }[];
 }
 
-/** Os rótulos fechados de falha que o Decisor registra no lugar do texto do erro (#39). */
+/** The closed failure labels the Decisor records in place of the error text (#39). */
 export type FailureType = "envelope_failure" | "missing_credentials" | "timeout" | "http" | "connection" | "unknown";
 
-/** Falha do próprio Clef: carrega o rótulo e o código numérico, nunca o texto do provedor (#39). */
+/** A failure of Clef itself: carries the label and the numeric code, never the provider's text (#39). */
 export class ClefError extends Error {
   constructor(
     readonly kind: "envelope_failure" | "missing_credentials",
@@ -44,7 +44,7 @@ export class ClefError extends Error {
   }
 }
 
-/** Os campos fechados de uma falha: o que pode ir ao log e à decisão no lugar da mensagem (#39). */
+/** The closed fields of a failure: what may go to the log and the decision in place of the message (#39). */
 export interface FailureFields {
   errorType: FailureType;
   status?: number;
@@ -52,8 +52,8 @@ export interface FailureFields {
 }
 
 /**
- * Classifica uma falha só pela classe e pela forma do erro, nunca pelo texto:
- * a mensagem de um provedor pode trazer ARN, id de conta ou outra infraestrutura (#39).
+ * Classifies a failure only by the error's class and shape, never by its text:
+ * a provider's message can carry an ARN, an account id or other infrastructure (#39).
  */
 export function describeFailure(error: unknown): FailureFields {
   if (error instanceof ClefError) {
@@ -67,15 +67,15 @@ export function describeFailure(error: unknown): FailureFields {
   return { errorType: "unknown" };
 }
 
-/** O pedaço do cliente da Cloudflare que o Decisor usa: injetável nos testes (sem rede, sem credencial) (#39). */
+/** The part of the Cloudflare client the Decisor uses: injectable in tests (no network, no credential) (#39). */
 export interface ClefClient {
   post(path: string, opts: { body: unknown }): Promise<unknown>;
 }
 
-/** O que uma chamada ao Clef devolve: as respostas e o que o Decisor registra de cada chamada (#39). */
+/** What a call to Clef returns: the answers and what the Decisor records for each call (#39). */
 export interface ClefResult {
   answers: ClefAnswers;
-  /** Modelo que respondeu, segundo o envelope; vazio se o envelope não disse (#39). */
+  /** The model that answered, according to the envelope; empty if the envelope did not say (#39). */
   model: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -83,13 +83,13 @@ export interface ClefResult {
 }
 
 /**
- * Chama o modelo de decisão Clef (Workers AI) pelo SDK oficial da Cloudflare.
+ * Calls the Clef decision model (Workers AI) through Cloudflare's official SDK.
  *
- * Usa `client.post` com path literal de propósito: o helper `ai.run` escapa o
- * id do modelo (`@cf/cloudflare/clef-2`) e quebra a rota (400 "No route"). Pelo
- * `post` a gente mantém o que o SDK dá (auth, retry, timeout, erro tipado) sem
- * o bug de encoding. Requer CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN
- * (escopo Workers AI); com `client` injetado só o account id é lido.
+ * Uses `client.post` with a literal path on purpose: the `ai.run` helper escapes the
+ * model id (`@cf/cloudflare/clef-2`) and breaks the route (400 "No route"). Through
+ * `post` we keep what the SDK gives (auth, retry, timeout, typed error) without
+ * the encoding bug. Requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
+ * (Workers AI scope); with an injected `client` only the account id is read.
  */
 export async function runClef(input: {
   state: unknown;
@@ -111,8 +111,8 @@ export async function runClef(input: {
   })) as ClefEnvelope;
   const latencyMs = Math.round(performance.now() - started);
 
-  /* #39: o envelope da Workers AI pode vir com HTTP 200 e success=false. O texto de
-     errors[].message não sai daqui: só o código numérico, que o Decisor registra. */
+  /* #39: the Workers AI envelope can come with HTTP 200 and success=false. The text of
+     errors[].message does not leave here: only the numeric code, which the Decisor records. */
   if (!res.success || !res.result) {
     const code = res.errors?.[0]?.code;
     throw new ClefError("envelope_failure", typeof code === "number" ? code : undefined);

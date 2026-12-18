@@ -43,7 +43,7 @@ jobs:
           # Decisor (Clef / Workers AI): account id é variável, token é secret.
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Compara o Clef anterior com o principal (clef-2); só registra, não decide.
+          # Compares the previous Clef with the main one (clef-2); it only records, it does not decide.
           CLEF_SHADOW_MODEL: clef
         run: |
           npx tsx src/cli.ts \

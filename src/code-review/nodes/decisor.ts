@@ -80,7 +80,7 @@ function buildDossier(state: ReviewStateT) {
   };
 }
 
-/** A leitura das respostas: a mesma para qualquer modelo e provider (#39). */
+/** The reading of the answers: the same for any model and provider (#39). */
 interface Reading {
   action: "auto_merge" | "hold_for_human";
   pAuto: number;
@@ -88,7 +88,7 @@ interface Reading {
   risk: string;
 }
 
-/** Aplica os limiares (parametrizáveis) sobre as probabilidades; resposta ausente → hold_for_human (#39). */
+/** Applies the (configurable) thresholds to the probabilities; a missing answer → hold_for_human (#39). */
 function interpret(answers: ClefAnswers, autoMergeMin: number, regressionMax: number): Reading {
   const merge = answers.merge;
   const regression = answers.regression;
@@ -105,14 +105,14 @@ function interpret(answers: ClefAnswers, autoMergeMin: number, regressionMax: nu
   return { action, pAuto, pReg, risk: riskLabel };
 }
 
-/** A linha de decisão: uma linha curta, sem crases, com o modelo que respondeu (#39). */
+/** The decision line: one short line, without backticks, with the model that answered (#39). */
 function decisionLine(reading: Reading, model: string): string {
   return `${reading.action}: modelo=${model}, risco=${reading.risk}, auto_merge=${reading.pAuto.toFixed(2)}, regressão=${reading.pReg.toFixed(2)}`;
 }
 
 /**
- * O nome do modelo que vai para o log e para a decisão: só caracteres de id de modelo, tamanho limitado (#39).
- * Um ARN leva o id da conta AWS, então dele só sai o que vem depois da última `/` (ou da última `:` se não houver `/`), o id do modelo com seu sufixo de versão (#39).
+ * The model name that goes to the log and to the decision: only model-id characters, limited length (#39).
+ * An ARN carries the AWS account id, so only what comes after the last `/` leaves it (or after the last `:` if there is no `/`): the model id with its version suffix (#39).
  */
 function safeModelName(raw: string): string {
   const cut = raw.includes("/") ? raw.lastIndexOf("/") : raw.lastIndexOf(":");
@@ -120,7 +120,7 @@ function safeModelName(raw: string): string {
   return name.replace(/[^\w.@/:-]/g, "").slice(0, 64);
 }
 
-/** A classe do erro, só `[A-Za-z0-9_]` e até 40 caracteres; nunca a mensagem; ausente se não houver (#39). */
+/** The error's class, only `[A-Za-z0-9_]` and up to 40 characters; never the message; absent if there is none (#39). */
 function safeErrorName(error: unknown): string | undefined {
   if (!(error instanceof Error)) return undefined;
   const name = error.name !== "Error" ? error.name : error.constructor.name;
@@ -128,11 +128,11 @@ function safeErrorName(error: unknown): string | undefined {
   return clean || undefined;
 }
 
-/** Dependências injetáveis do nó: nos testes, o cliente da Cloudflare e o destino do log são stubs (#39). */
+/** The node's injectable dependencies: in tests, the Cloudflare client and the log destination are stubs (#39). */
 export interface DecisorDeps {
   client?: ClefClient;
   bedrock?: typeof runBedrockDecision;
-  /** Destino das linhas `decisor-sample`; default: stderr (#39). */
+  /** Destination of the `decisor-sample` lines; default: stderr (#39). */
   log?: (line: string) => void;
 }
 
@@ -141,10 +141,10 @@ type Role = "primary" | "shadow";
 type Outcome = { ok: true; answers: ClefAnswers; model: string } | { ok: false; errorType: string };
 
 /**
- * Faz UMA chamada de modelo e escreve a linha `decisor-sample` dela (#39). Nunca lança:
- * a falha volta como `ok: false` com o rótulo fechado do erro, para a sombra jamais
- * derrubar o primário (#39). A linha só leva campos nomeados: nada do dossiê, nem
- * o texto de um erro — só `error_type`, `error_name`, `status` e `cf_error_code`.
+ * Makes ONE model call and writes its `decisor-sample` line (#39). Never throws:
+ * the failure comes back as `ok: false` with the error's closed label, so the shadow never
+ * brings down the primary (#39). The line carries only named fields: nothing from the dossier, nor
+ * an error's text — only `error_type`, `error_name`, `status` and `cf_error_code`.
  */
 async function ask(
   role: Role,
@@ -159,7 +159,7 @@ async function ask(
     try {
       log(`decisor-sample ${JSON.stringify(fields)}`);
     } catch {
-      // um sumidouro de log quebrado não pode mudar a decisão (#39)
+      // a broken log sink must not change the decision (#39)
     }
   };
   try {
@@ -196,11 +196,11 @@ async function ask(
 }
 
 /**
- * O Decisor com dependências injetáveis: pergunta ao Clef (modelo de decisão,
- * Workers AI) e aplica os limiares — o lado probabilístico do merge gate. Com
- * `clefShadowModel` (provider cloudflare), pergunta também ao modelo em sombra,
- * em paralelo, com as mesmas perguntas sobre o mesmo dossiê: só o primário
- * decide; a sombra só deixa a linha `decisor-sample` para a comparação.
+ * The Decisor with injectable dependencies: asks Clef (decision model,
+ * Workers AI) and applies the thresholds — the probabilistic side of the merge gate. With
+ * `clefShadowModel` (cloudflare provider), it also asks the shadow model,
+ * in parallel, the same questions about the same dossier: only the primary
+ * decides; the shadow only leaves the `decisor-sample` line for the comparison.
  */
 export async function runDecisor(state: ReviewStateT, deps: DecisorDeps = {}): Promise<Partial<ReviewStateT>> {
   const log = deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
@@ -217,8 +217,8 @@ export async function runDecisor(state: ReviewStateT, deps: DecisorDeps = {}): P
   }
   const read = (answers: ClefAnswers) => interpret(answers, autoMergeMin, regressionMax);
 
-  /* #39: provider pluggável. Cloudflare (Clef nativo) é o default; bedrock usa um
-     LLM on-demand na AWS e devolve a MESMA forma de respostas. */
+  /* #39: pluggable provider. Cloudflare (native Clef) is the default; bedrock uses an
+     on-demand LLM on AWS and returns the SAME shape of answers. */
   const provider = (state.provider || "cloudflare").toLowerCase();
   const askClef = (model: string) => () =>
     runClef({ state: dossier, questions: QUESTIONS, model, client: deps.client });
@@ -247,18 +247,18 @@ export async function runDecisor(state: ReviewStateT, deps: DecisorDeps = {}): P
     }
   }
 
-  /* #39: `ask` nunca lança, então a sombra não derruba o primário. O Promise.all espera
-     pela sombra mesmo quando o primário falhou, para a linha dela sair antes de o
-     processo terminar; o timeout do SDK limita essa espera. */
+  /* #39: `ask` never throws, so the shadow does not bring down the primary. Promise.all waits
+     for the shadow even when the primary failed, so its line is written before the
+     process ends; the SDK timeout bounds that wait. */
   const [outcome] = await Promise.all([primary, shadow]);
   if (!outcome.ok) return { decision: `hold_for_human: Decisor indisponível (${outcome.errorType})` };
   return { decision: decisionLine(read(outcome.answers), outcome.model) };
 }
 
 /**
- * Nó do Decisor: o `runDecisor` com as dependências reais. É report-only: escreve
- * a decisão em `state.decision`; quem mergeia é o workflow (gate determinístico).
- * Em falha (sem credencial / indisponível), degrada para "hold_for_human".
+ * The Decisor node: `runDecisor` with the real dependencies. It is report-only: it writes
+ * the decision to `state.decision`; the workflow is what merges (deterministic gate).
+ * On failure (no credential / unavailable), it degrades to "hold_for_human".
  */
 export async function decisor(state: ReviewStateT): Promise<Partial<ReviewStateT>> {
   return runDecisor(state);
