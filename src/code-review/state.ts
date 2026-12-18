@@ -20,6 +20,8 @@ export const ReviewState = Annotation.Root({
   provider: Annotation<string>(),
   /** Modelo de decisão (Clef); vazio → default da plataforma. */
   clefModel: Annotation<string>(),
+  /** Modelo em sombra (provider cloudflare): recebe as mesmas perguntas, só registra; vazio → desligado (#39). */
+  clefShadowModel: Annotation<string>(),
   /** Id do modelo Bedrock (quando provider=bedrock). */
   bedrockModel: Annotation<string>(),
   /** Limiar do gate: prob. mínima de auto_merge; vazio → default. */

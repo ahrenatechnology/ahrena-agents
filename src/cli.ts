@@ -100,6 +100,7 @@ async function main(): Promise<void> {
       "repo-path": { type: "string" },
       model: { type: "string" },
       "clef-model": { type: "string" },
+      "clef-shadow-model": { type: "string" },
       "decisor-provider": { type: "string" },
       "bedrock-model": { type: "string" },
       "auto-merge-min": { type: "string" },
@@ -128,6 +129,7 @@ async function main(): Promise<void> {
     // Vazio → o nó aplica o default da plataforma (flag vence env).
     model: values.model ?? process.env.ARGOS_MODEL,
     clefModel: values["clef-model"] ?? process.env.CLEF_MODEL,
+    clefShadowModel: values["clef-shadow-model"] ?? process.env.CLEF_SHADOW_MODEL,
     provider: values["decisor-provider"] ?? process.env.DECISOR_PROVIDER,
     bedrockModel: values["bedrock-model"] ?? process.env.BEDROCK_MODEL,
     autoMergeMin: numOpt(values["auto-merge-min"] ?? process.env.DECISOR_AUTO_MERGE_MIN),
