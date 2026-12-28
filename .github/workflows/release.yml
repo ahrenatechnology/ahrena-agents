@@ -1,69 +1,136 @@
 name: Release
 
-# Continuous release: empurrar uma tag semver (vX.Y.Z) roda o gate e, se passar,
-# publica npm + imagem Docker multi-arch + GitHub Release. Sem passo manual.
+# Continuous release (#48): every merge to main that passes the gate cuts the next
+# vX.Y.Z tag, publishes the npm package and the multi-arch image, and creates the
+# GitHub Release. No person pushes a tag.
+#
+# Bump rule (src/release/next-version.ts), from the latest vX.Y.Z tag reachable from
+# the commit: a `!` after the type or a `BREAKING CHANGE:` footer -> major; any
+# `feat` -> minor; anything else -> patch. A commit that already carries a vX.Y.Z
+# tag is a no-op.
+#
+# Triggers:
+# - push to main: merges made by a person.
+# - workflow_dispatch: code-review.yml merges with GITHUB_TOKEN, and a push made with
+#   that token starts no workflow run; workflow_dispatch is the exception, so that
+#   workflow dispatches this one on main right after its merge. It is also the path
+#   to retry a release that failed on main. Only main is released.
+#
+# Rollback: a bad release is not deleted. Re-point the moving tags to the previous
+# image, e.g. `docker buildx imagetools create -t ghcr.io/ahrenatechnology/ahrena-agents:latest
+# -t ghcr.io/ahrenatechnology/ahrena-agents:v1 ghcr.io/ahrenatechnology/ahrena-agents:vX.Y.Z`,
+# then ship the fix as the next version. An npm version cannot be republished.
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write # criar o GitHub Release
-  packages: write # ghcr (imagem) + GitHub Packages (npm)
+  contents: read
+
+# One release at a time, never cancelled half-way. A newer pending run replaces an
+# older pending one; it releases every commit since the last tag, so none is lost.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  release:
+  gate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      version: ${{ steps.plan.outputs.version }}
+      major: ${{ steps.plan.outputs.major }}
+      previous: ${{ steps.plan.outputs.previous }}
     steps:
-      # TODO (dogfood SUP-1): fixar as actions por commit SHA em vez de tag.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          submodules: recursive # o framework vai baked na imagem/no pacote
+          submodules: recursive
+          fetch-depth: 0 # the tags and the commits since the last one
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
 
-      - name: Instala
+      - name: Install
         run: npm ci
 
-      # --- Gate: só publica se passar ---
       - name: Typecheck
         run: npm run typecheck
-      - name: Testes
+
+      - name: Test
         run: npm test
 
-      # --- Alinha a versão do package.json com a tag ---
-      - name: Versão a partir da tag
-        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: Compute the next version
+        id: plan
+        run: npx tsx src/release/plan.ts
 
-      # --- Publica o pacote npm (GitHub Packages) ---
-      - name: Publica npm (idempotente)
-        run: |
-          npm publish || echo "npm ja publicado nessa versao, seguindo"
+  publish:
+    needs: gate
+    if: needs.gate.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      packages: write # ghcr.io image and GitHub Packages npm
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      MAJOR: ${{ needs.gate.outputs.major }}
+      PREVIOUS: ${{ needs.gate.outputs.previous }}
+      IMAGE: ghcr.io/ahrenatechnology/ahrena-agents
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive # the framework is baked into the image and the package
+          persist-credentials: false
+
+      # The runner's own npm publishes; the repository's .npmrc points the scope at
+      # GitHub Packages and reads NODE_AUTH_TOKEN. No dependency is installed here.
+      - name: Set the package version
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      # A rerun of a release that failed after this step finds the version already
+      # published; only that error is tolerated.
+      - name: Publish npm
+        run: npm publish 2>&1 | tee npm-publish.log || grep -qE 'E409|cannot publish over' npm-publish.log
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # --- Publica a imagem Docker multi-arch ---
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build & push imagem
-        uses: docker/build-push-action@v6
+
+      - name: Build and push the image
+        id: image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/ahrenatechnology/ahrena-agents:${{ github.ref_name }}
-            ghcr.io/ahrenatechnology/ahrena-agents:v1
-            ghcr.io/ahrenatechnology/ahrena-agents:latest
+            ${{ env.IMAGE }}:v${{ env.VERSION }}
+            ${{ env.IMAGE }}:v${{ env.MAJOR }}
+            ${{ env.IMAGE }}:latest
 
-      # --- GitHub Release com notas automáticas ---
-      - name: GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
+      # Last, so a tag and a Release exist only once everything they announce is published.
+      - name: Create the tag and the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"}
+          echo "Released v$VERSION at $GITHUB_SHA, image $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
