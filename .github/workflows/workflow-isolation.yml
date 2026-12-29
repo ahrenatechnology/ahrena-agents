@@ -1,0 +1,21 @@
+name: Workflow isolation
+
+# The code reviewer is named only in its own workflow files, so turning it on or
+# off never touches another pipeline (ahrenatechnology/ahrena-framework#533). The
+# check runs from the framework at the pinned commit; moving the pin is the only
+# way a change to it reaches this repository.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-isolation:
+    permissions:
+      contents: read
+    uses: ahrenatechnology/ahrena-framework/.github/workflows/workflow-isolation.yml@cc232dec24783fd0ecaef887c4bf92cf369da5b6
+    with:
+      framework-ref: cc232dec24783fd0ecaef887c4bf92cf369da5b6

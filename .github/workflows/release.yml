@@ -11,7 +11,7 @@ name: Release
 #
 # Triggers:
 # - push to main: merges made by a person.
-# - workflow_dispatch: code-review.yml merges with GITHUB_TOKEN, and a push made with
+# - workflow_dispatch: the code review workflow merges with GITHUB_TOKEN, and a push made with
 #   that token starts no workflow run; workflow_dispatch is the exception, so that
 #   workflow dispatches this one on main right after its merge. It is also the path
 #   to retry a release that failed on main. Only main is released.
